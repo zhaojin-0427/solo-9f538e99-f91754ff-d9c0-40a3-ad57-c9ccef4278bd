@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>排球错发撤分核对</title>
+<style>
+  :root { --line:#d7dce3; --ink:#1f2933; --muted:#6b7280;
+          --blue:#1d4ed8; --red:#b91c1c; --amber:#92400e; --green:#166534; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Noto Sans CJK SC","PingFang SC","Microsoft YaHei",
+         system-ui,sans-serif; color:var(--ink); background:#f3f5f8; line-height:1.5; }
+  header { background:#10243e; color:#fff; padding:18px 24px; }
+  header h1 { margin:0 0 4px; font-size:20px; }
+  header p { margin:0; color:#c4d2e4; font-size:13px; }
+  main { max-width:1080px; margin:24px auto; padding:0 16px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px;
+          padding:18px 20px; margin-bottom:20px; }
+  .card h2 { font-size:16px; margin:0 0 14px; padding-bottom:8px;
+             border-bottom:2px solid #eef1f5; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; }
+  label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
+  input[type=text], input[type=number], select {
+    width:100%; padding:7px 9px; border:1px solid var(--line);
+    border-radius:6px; font-size:14px; background:#fff; }
+  input:focus, select:focus { outline:2px solid #93c5fd; border-color:var(--blue); }
+  .order-row { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; }
+  .order-row .pos { font-size:12px; color:var(--muted); text-align:center; margin-bottom:3px; }
+  .score-line { display:flex; align-items:center; gap:8px; }
+  .score-line input { max-width:90px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { border:1px solid var(--line); padding:6px 8px; text-align:center; }
+  th { background:#f8fafc; font-weight:600; }
+  td select, td input { padding:5px 6px; font-size:13px; }
+  .table-wrap { overflow-x:auto; }
+  .btn { display:inline-block; border:0; border-radius:7px; padding:9px 22px;
+         font-size:15px; cursor:pointer; }
+  .btn-primary { background:var(--blue); color:#fff; }
+  .btn-ghost { background:#eef2f7; color:var(--ink); padding:6px 12px; font-size:13px; }
+  .result { border-radius:10px; padding:16px 20px; margin-bottom:20px; }
+  .result.ok { background:#ecfdf3; border:1px solid #86efac; }
+  .result.review { background:#fffbeb; border:1px solid #fcd34d; }
+  .result.conflict, .result.error { background:#fef2f2; border:1px solid #fca5a5; }
+  .result h2 { margin:0 0 8px; font-size:17px; border:0; }
+  .badge { display:inline-block; padding:2px 10px; border-radius:999px;
+           font-size:12px; font-weight:600; margin-left:8px; vertical-align:middle; }
+  .badge.ok { background:#bbf7d0; color:var(--green); }
+  .badge.review { background:#fde68a; color:var(--amber); }
+  .badge.conflict, .badge.error { background:#fecaca; color:var(--red); }
+  .big-score { font-size:22px; font-weight:700; }
+  ul.err { margin:8px 0 0; padding-left:20px; color:var(--red); }
+  ul.err li { margin:3px 0; }
+  .muted { color:var(--muted); font-size:12px; }
+  .pill { display:inline-block; background:#eef2ff; border:1px solid #c7d2fe;
+          border-radius:999px; padding:2px 10px; margin:2px 4px 2px 0; font-size:13px; }
+  .wrong-yes { color:var(--red); font-weight:700; }
+  .wrong-no { color:var(--muted); }
+  details { margin-top:10px; }
+  summary { cursor:pointer; font-weight:600; font-size:14px; }
+  .trace td.wrong-cell { background:#fef2f2; }
+</style>
+</head>
+<body>
+<header>
+  <h1>排球错发撤分核对</h1>
+  <p>常规局同一回合片段 · 片段内未换人 · 叫停前双方均低于 24 分 · 最多 40 个已记分回合</p>
+</header>
+<main>
+<form method="post" id="main-form">
+  <section class="card">
+    <h2>一、两份六人发球轮序（均从片段起始的一号位排起）</h2>
+    <div class="grid">
+      <div>
+        <label>本队应执行轮序</label>
+        <div class="order-row">
+          {% for i in range(1,7) %}
+          <div>
+            <div class="pos">{{ i }}号位</div>
+            <input type="text" name="expected_{{ i }}" autocomplete="off"
+                   value="{{ form.expected_order[i-1] if form else '' }}">
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div>
+        <label>本队实际使用轮序</label>
+        <div class="order-row">
+          {% for i in range(1,7) %}
+          <div>
+            <div class="pos">{{ i }}号位</div>
+            <input type="text" name="actual_{{ i }}" id="actual_{{ i }}" autocomplete="off"
+                   value="{{ form.actual_order[i-1] if form else '' }}">
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>二、片段比分与首球发球方</h2>
+    <div class="grid">
+      <div>
+        <label>片段起始比分（本队 : 对方）</label>
+        <div class="score-line">
+          <input type="number" min="0" max="23" name="start_our"
+                 value="{{ form.start_our if form and form.start_our is not none else '' }}">
+          <span>:</span>
+          <input type="number" min="0" max="23" name="start_opp"
+                 value="{{ form.start_opp if form and form.start_opp is not none else '' }}">
+        </div>
+      </div>
+      <div>
+        <label>片段截止比分（叫停时原记分，本队 : 对方）</label>
+        <div class="score-line">
+          <input type="number" min="0" max="23" name="end_our" id="end_our"
+                 value="{{ form.end_our if form and form.end_our is not none else '' }}">
+          <span>:</span>
+          <input type="number" min="0" max="23" name="end_opp" id="end_opp"
+                 value="{{ form.end_opp if form and form.end_opp is not none else '' }}">
+        </div>
+      </div>
+      <div>
+        <label>首球发球方</label>
+        <select name="first_server">
+          <option value="">请选择</option>
+          <option value="our" {{ 'selected' if form and form.first_server == 'our' }}>本队</option>
+          <option value="opp" {{ 'selected' if form and form.first_server == 'opp' }}>对方</option>
+        </select>
+      </div>
+    </div>
+    <p class="muted" style="margin-top:10px">
+      逐球行数按起止比分差自动生成（点“按比分生成回合行”）；未知胜方/发球员留空即可。
+      <button type="button" class="btn btn-ghost" id="regen-btn">按比分生成回合行</button>
+    </p>
+  </section>
+
+  <section class="card">
+    <h2>三、逐球录入（已记分回合，未知留空）</h2>
+    <div class="table-wrap">
+      <table id="rally-table">
+        <thead>
+          <tr><th style="width:70px">球号</th><th style="width:170px">已知胜方</th>
+              <th>看到的本队发球员（仅本队发球球可填）</th></tr>
+        </thead>
+        <tbody id="rally-body">
+        {% for row in rally_rows %}
+          <tr>
+            <td>{{ loop.index }}</td>
+            <td>
+              <select name="winner_{{ loop.index }}">
+                <option value="" {{ 'selected' if not row.winner }}>未知</option>
+                <option value="our" {{ 'selected' if row.winner == 'our' }}>本队</option>
+                <option value="opp" {{ 'selected' if row.winner == 'opp' }}>对方</option>
+              </select>
+            </td>
+            <td>
+              <input type="text" list="player-list" name="server_{{ loop.index }}"
+                     autocomplete="off" value="{{ row.server }}">
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <input type="hidden" name="row_count" id="row_count" value="{{ rally_rows|length }}">
+  </section>
+
+  <section class="card">
+    <h2>四、叫停球（错发叫停，本球不计原分）</h2>
+    <label>叫停球本队发球员（实际看到的人；可留空）</label>
+    <input type="text" list="player-list" name="stoppage_server" style="max-width:300px"
+           autocomplete="off" value="{{ form.stoppage_server if form else '' }}">
+    <datalist id="player-list">
+      {% for name in player_names %}{% if name %}<option value="{{ name }}">{% endif %}{% endfor %}
+    </datalist>
+  </section>
+
+  <button type="submit" class="btn btn-primary">核对并给出结论</button>
+</form>
+
+{% if result %}
+<section class="result {{ result.status }}" style="margin-top:24px">
+  <h2>核对结论
+    {% if result.status == 'ok' %}<span class="badge ok">可改判</span>
+    {% elif result.status == 'review' %}<span class="badge review">待复核</span>
+    {% elif result.status == 'conflict' %}<span class="badge conflict">线索冲突</span>
+    {% else %}<span class="badge error">录入有误</span>{% endif %}
+  </h2>
+
+  {% if result.status == 'error' or result.status == 'conflict' %}
+    <ul class="err">{% for e in result.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+    {% if result.status == 'conflict' %}
+      <p class="muted">已保留全部录入内容并撤下旧结论，请核对原始记录后重新提交。</p>
+    {% endif %}
+  {% endif %}
+
+  {% if result.status == 'review' %}
+    <p>{{ result.errors[0] }}</p>
+    <p>相容的（首错球号 → 撤分数）组合：</p>
+    <div>
+      {% for c in result.candidates %}
+        <span class="pill">
+          首错球号
+          {% if c.first_wrong_ball == result.n_rallies + 1 %}叫停球
+          {% else %}第 {{ c.first_wrong_ball }} 球{% endif %}
+          → 撤 {{ c.withdraw }} 分
+        </span>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  {% if result.status == 'ok' %}
+    {% set c = result.candidates[0] %}
+    <p>
+      首次错发球号：
+      <strong>{% if c.first_wrong_ball == result.n_rallies + 1 %}叫停球
+        （第 {{ result.n_rallies + 1 }} 球）{% else %}第 {{ c.first_wrong_ball }} 球{% endif %}</strong>
+      ｜应撤本队原分：<strong>{{ c.withdraw }}</strong> 分
+    </p>
+    <p>原截止比分
+       <span class="big-score">{{ result.end.our }} : {{ result.end.opp }}</span>
+       → 改判比分
+       <span class="big-score" style="color:var(--green)">
+         {{ result.corrected.our }} : {{ result.corrected.opp }}</span>
+       （本队撤 {{ c.withdraw }} 分，对方叫停球加 1 分）</p>
+    <details>
+      <summary>查看一条相容的逐球推演（未知项由程序补全）</summary>
+      <div class="table-wrap">
+        <table class="trace">
+          <thead><tr><th>球号</th><th>发球方</th><th>应执行发球员</th>
+            <th>实际发球员</th><th>是否错发</th><th>该球胜方</th><th>说明</th></tr></thead>
+          <tbody>
+          {% for t in result.trace %}
+            <tr class="{{ 'wrong-cell' if t.wrong }}">
+              <td>{{ t.ball }}{% if t.stoppage %}（叫停球）{% endif %}</td>
+              <td>{{ '本队' if t.serve_side == 'our' else '对方' }}</td>
+              <td>{{ t.expected_server or '—' }}</td>
+              <td>{{ t.actual_server or '—' }}</td>
+              <td class="{{ 'wrong-yes' if t.wrong else 'wrong-no' }}">
+                  {{ '错发' if t.wrong else '正常' }}</td>
+              <td>{% if t.winner == 'our' %}本队{% elif t.winner == 'opp' %}对方
+                  {% else %}不计原分{% endif %}</td>
+              <td>{% if t.stoppage %}叫停球，对方加 1 分
+                  {% elif t.wrong and t.ball == c.first_wrong_ball %}首次错发
+                  {% elif t.wrong %}错发后回合{% else %}&nbsp;{% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  {% endif %}
+</section>
+{% endif %}
+</main>
+
+<script>
+(function () {
+  function intVal(id) {
+    var el = document.getElementById(id);
+    var v = parseInt((el.value || '').trim(), 10);
+    return isNaN(v) ? null : v;
+  }
+  function playerOptions() {
+    var names = [];
+    for (var i = 1; i <= 6; i++) {
+      var el = document.getElementById('actual_' + i);
+      if (el && el.value.trim()) names.push(el.value.trim());
+    }
+    return names;
+  }
+  function buildRows(count) {
+    var body = document.getElementById('rally-body');
+    var names = playerOptions();
+    var oldWinners = {}, oldServers = {};
+    body.querySelectorAll('tr').forEach(function (tr) {
+      var idx = tr.rowIndex;
+      oldWinners[idx] = tr.querySelector('select').value;
+      oldServers[idx] = tr.querySelector('input').value;
+    });
+    body.innerHTML = '';
+    for (var i = 1; i <= count; i++) {
+      var tr = document.createElement('tr');
+      var opts = ['', 'our', 'opp'].map(function (v) {
+        var label = v === '' ? '未知' : (v === 'our' ? '本队' : '对方');
+        var sel = oldWinners[i] === v ? ' selected' : '';
+        return '<option value="' + v + '"' + sel + '>' + label + '</option>';
+      }).join('');
+      var sv = oldServers[i] ? oldServers[i].replace(/"/g, '&quot;') : '';
+      tr.innerHTML =
+        '<td>' + i + '</td>' +
+        '<td><select name="winner_' + i + '">' + opts + '</select></td>' +
+        '<td><input type="text" list="player-list" name="server_' + i +
+          '" autocomplete="off" value="' + sv + '"></td>';
+      body.appendChild(tr);
+    }
+    document.getElementById('row_count').value = count;
+    var dl = document.getElementById('player-list');
+    dl.innerHTML = names.map(function (n) {
+      return '<option value="' + n.replace(/"/g, '&quot;') + '">';
+    }).join('');
+  }
+  document.getElementById('regen-btn').addEventListener('click', function () {
+    var so = intVal('start_our'), sp = intVal('start_opp');
+    var eo = intVal('end_our'), ep = intVal('end_opp');
+    if ([so, sp, eo, ep].some(function (v) { return v === null; })) {
+      alert('请先完整填写起始与截止比分。');
+      return;
+    }
+    var n = (eo - so) + (ep - sp);
+    if (n < 0) { alert('截止比分不能低于起始比分。'); return; }
+    if (n > 40) { alert('片段最多 40 个已记分回合。'); return; }
+    buildRows(n);
+  });
+  document.getElementById('main-form').addEventListener('submit', function (e) {
+    var so = intVal('start_our'), sp = intVal('start_opp');
+    var eo = intVal('end_our'), ep = intVal('end_opp');
+    if ([so, sp, eo, ep].some(function (v) { return v === null; })) {
+      e.preventDefault(); alert('请先完整填写起始与截止比分。'); return;
+    }
+    var n = (eo - so) + (ep - sp);
+    var body = document.getElementById('rally-body');
+    if (body.querySelectorAll('tr').length !== n) {
+      e.preventDefault();
+      alert('逐球行数（' + body.querySelectorAll('tr').length +
+        '）与比分差（' + n + '）不一致，请先点“按比分生成回合行”。');
+    }
+  });
+})();
+</script>
+</body>
+</html>
