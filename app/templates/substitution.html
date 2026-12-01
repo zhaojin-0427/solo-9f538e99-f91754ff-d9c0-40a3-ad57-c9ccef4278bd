@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>单局换人记录</title>
+<style>
+  :root { --line:#d7dce3; --ink:#1f2933; --muted:#6b7280;
+          --blue:#1d4ed8; --red:#b91c1c; --amber:#92400e; --green:#166534; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Noto Sans CJK SC","PingFang SC","Microsoft YaHei",
+         system-ui,sans-serif; color:var(--ink); background:#f3f5f8; line-height:1.5; }
+  header { background:#10243e; color:#fff; padding:18px 24px; }
+  header h1 { margin:0 0 4px; font-size:20px; }
+  header p { margin:0; color:#c4d2e4; font-size:13px; }
+  header a { color:#93c5fd; }
+  main { max-width:1080px; margin:24px auto; padding:0 16px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px;
+          padding:18px 20px; margin-bottom:20px; }
+  .card h2 { font-size:16px; margin:0 0 14px; padding-bottom:8px;
+             border-bottom:2px solid #eef1f5; }
+  label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
+  input[type=text], select {
+    width:100%; padding:7px 9px; border:1px solid var(--line);
+    border-radius:6px; font-size:14px; background:#fff; }
+  input:focus, select:focus { outline:2px solid #93c5fd; border-color:var(--blue); }
+  .order-row { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; }
+  .order-row .pos { font-size:12px; color:var(--muted); text-align:center; margin-bottom:3px; }
+  .sub-row { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:8px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { border:1px solid var(--line); padding:6px 8px; text-align:center; }
+  th { background:#f8fafc; font-weight:600; }
+  td select, td input { padding:5px 6px; font-size:13px; }
+  .table-wrap { overflow-x:auto; }
+  .btn { display:inline-block; border:0; border-radius:7px; padding:9px 18px;
+         font-size:14px; cursor:pointer; margin:4px 6px 4px 0; }
+  .btn-primary { background:var(--blue); color:#fff; }
+  .btn-green { background:var(--green); color:#fff; }
+  .btn-ghost { background:#eef2f7; color:var(--ink); padding:6px 12px; font-size:13px; }
+  .btn-danger { background:#fee2e2; color:var(--red); padding:6px 12px; font-size:13px; }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+  .badge { display:inline-block; padding:2px 10px; border-radius:999px;
+           font-size:12px; font-weight:600; }
+  .badge.on { background:#bbf7d0; color:var(--green); }
+  .badge.off { background:#e5e7eb; color:var(--muted); }
+  .badge.used { background:#fde68a; color:var(--amber); }
+  .badge.ok { background:#bbf7d0; color:var(--green); }
+  .badge.no { background:#fecaca; color:var(--red); }
+  .badge.open { background:#dbeafe; color:var(--blue); }
+  .muted { color:var(--muted); font-size:12px; }
+  .pill { display:inline-block; background:#eef2ff; border:1px solid #c7d2fe;
+          border-radius:999px; padding:2px 10px; margin:2px 4px 2px 0; font-size:13px; }
+  .stat { display:inline-block; margin-right:26px; font-size:14px; }
+  .stat b { font-size:20px; }
+  .msg { border-radius:8px; padding:10px 14px; margin:10px 0; font-size:13px;
+         display:none; }
+  .msg.err { background:#fef2f2; border:1px solid #fca5a5; color:var(--red); display:block; }
+  .msg.info { background:#eff6ff; border:1px solid #bfdbfe; color:var(--blue); display:block; }
+  .reason { color:var(--red); }
+  .pair-builder { display:grid; grid-template-columns:1fr 1fr auto; gap:8px;
+                  align-items:end; margin:10px 0; }
+  .court-pos { font-size:12px; color:var(--muted); }
+  h3 { font-size:14px; margin:16px 0 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>单局换人记录
+    <a href="/" style="font-size:13px;font-weight:400">← 返回错发撤分核对首页</a>
+  </h1>
+  <p>同一局 · 两页共享状态 · 一局最多六人次 · 首发只可被换下一次，替补只可上场一次 · 每次死球只裁定一张新单</p>
+</header>
+<main>
+  <section class="card" id="register-card">
+    <h2>一、本队登记（六名首发 + 替补；重新完整登记将重置本局）</h2>
+    <label>六名首发（按位置 1–6 号位）</label>
+    <div class="order-row">
+      {% for i in range(1,7) %}
+      <div>
+        <div class="pos">{{ i }}号位</div>
+        <input type="text" id="starter_{{ i }}" autocomplete="off" placeholder="首发{{ i }}">
+      </div>
+      {% endfor %}
+    </div>
+    <label style="margin-top:12px">替补（至少一名，可继续添加）</label>
+    <div id="sub-inputs" class="sub-row">
+      <input type="text" class="sub-input" autocomplete="off" placeholder="替补1">
+    </div>
+    <button type="button" class="btn btn-ghost" id="add-sub-btn">+ 增加替补输入框</button>
+    <div>
+      <button type="button" class="btn btn-primary" id="register-btn">完整登记本队</button>
+      <button type="button" class="btn btn-danger" id="reset-btn">清空并重置本局</button>
+    </div>
+    <div class="msg" id="register-msg"></div>
+  </section>
+
+  <section class="card" id="status-card" style="display:none">
+    <h2>二、当前状态（按最近一次完整登记显示）</h2>
+    <div>
+      <span class="stat">当前死球编号 <b id="stat-db">0</b></span>
+      <span class="stat">本局已换 <b id="stat-used">0</b> 人次</span>
+      <span class="stat">剩余换人次数 <b id="stat-remaining">6</b></span>
+    </div>
+    <h3>在场名单（六人）</h3>
+    <div id="court-list"></div>
+    <h3>全体队员状态</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>队员</th><th>身份</th><th>是否在场</th><th>使用情况</th><th>对应队员</th></tr></thead>
+        <tbody id="player-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" id="sheet-card" style="display:none">
+    <h2>三、死球与换人单</h2>
+    <div>
+      <button type="button" class="btn btn-ghost" id="advance-btn">进入下一次死球</button>
+      <button type="button" class="btn btn-primary" id="open-btn">本死球开一张新单</button>
+      <span id="open-info" class="muted"></span>
+    </div>
+    <div class="msg" id="sheet-msg"></div>
+
+    <div id="builder-wrap" style="display:none">
+      <h3>按递牌顺序逐对填写（场下队员 on 换下场上队员 off）</h3>
+      <div class="pair-builder">
+        <div>
+          <label>场下队员（换上 on）</label>
+          <select id="sel-on"></select>
+        </div>
+        <div>
+          <label>场上队员（换下 off）</label>
+          <select id="sel-off"></select>
+        </div>
+        <button type="button" class="btn btn-ghost" id="add-pair-btn">加入本单</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:60px">顺序</th><th>场下队员 on</th><th>场上队员 off</th><th style="width:90px">操作</th></tr></thead>
+          <tbody id="pair-body"></tbody>
+        </table>
+      </div>
+      <button type="button" class="btn btn-green" id="close-btn">关单并裁定</button>
+      <span class="muted">另一页开单等待回执时，本页也可按裁判信号凭同一死球编号/单号关单。</span>
+    </div>
+  </section>
+
+  <section class="card" id="receipt-card" style="display:none">
+    <h2>四、最近一张已关单据的裁定回执</h2>
+    <div id="receipt-area"></div>
+  </section>
+
+  <section class="card" id="history-card" style="display:none">
+    <h2>五、本局已关单据（凭死球编号 + 单号原样重报查询）</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>死球编号</th><th>单号</th><th>获准/未获准</th><th>操作</th></tr></thead>
+        <tbody id="history-body"></tbody>
+      </table>
+    </div>
+    <div id="replay-area"></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var state = null;
+  var draftPairs = [];
+
+  function api(url, method, body) {
+    return fetch(url, {
+      method: method || 'GET',
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (r) { return r.json(); });
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function showMsg(id, text, isErr) {
+    var el = document.getElementById(id);
+    el.className = 'msg ' + (isErr ? 'err' : 'info');
+    el.textContent = text;
+  }
+  function clearMsg(id) {
+    var el = document.getElementById(id);
+    el.className = 'msg';
+    el.textContent = '';
+  }
+
+  // ------------------------------------------------------------- 登记
+  document.getElementById('add-sub-btn').addEventListener('click', function () {
+    var wrap = document.getElementById('sub-inputs');
+    var n = wrap.querySelectorAll('input').length + 1;
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'sub-input';
+    input.placeholder = '替补' + n;
+    input.autocomplete = 'off';
+    wrap.appendChild(input);
+  });
+
+  document.getElementById('register-btn').addEventListener('click', function () {
+    var starters = [];
+    for (var i = 1; i <= 6; i++) {
+      starters.push(document.getElementById('starter_' + i).value.trim());
+    }
+    var subs = Array.prototype.map.call(
+      document.querySelectorAll('.sub-input'),
+      function (el) { return el.value.trim(); }
+    ).filter(Boolean);
+    api('/sub/api/register', 'POST', { starters: starters, subs: subs })
+      .then(function (r) {
+        if (!r.ok) { showMsg('register-msg', r.error, true); return; }
+        clearMsg('register-msg');
+        draftPairs = [];
+        refresh();
+      });
+  });
+
+  document.getElementById('reset-btn').addEventListener('click', function () {
+    if (!confirm('确认清空本局全部登记、死球与单据？')) return;
+    api('/sub/api/reset', 'POST').then(function () {
+      draftPairs = [];
+      refresh();
+    });
+  });
+
+  // ----------------------------------------------------- 死球 / 开单 / 关单
+  document.getElementById('advance-btn').addEventListener('click', function () {
+    api('/sub/api/dead-ball', 'POST').then(function (r) {
+      if (!r.ok) { showMsg('sheet-msg', r.error, true); return; }
+      clearMsg('sheet-msg');
+      refresh();
+    });
+  });
+
+  document.getElementById('open-btn').addEventListener('click', function () {
+    if (!state) return;
+    api('/sub/api/open-sheet', 'POST', { dead_ball_no: state.dead_ball_no })
+      .then(function (r) {
+        if (!r.ok) { showMsg('sheet-msg', r.error, true); return; }
+        clearMsg('sheet-msg');
+        if (r.reused) {
+          showMsg('sheet-msg', '本死球已有开单（死球 ' + r.sheet.dead_ball_no +
+            ' 单号 ' + r.sheet.sheet_no + '），沿用该单，不另开新单。', false);
+        }
+        draftPairs = [];
+        refresh();
+      });
+  });
+
+  document.getElementById('add-pair-btn').addEventListener('click', function () {
+    var on = document.getElementById('sel-on').value;
+    var off = document.getElementById('sel-off').value;
+    if (!on || !off) { showMsg('sheet-msg', '请先选择本对的两名队员。', true); return; }
+    draftPairs.push({ on: on, off: off });
+    clearMsg('sheet-msg');
+    renderBuilder();
+  });
+
+  document.getElementById('close-btn').addEventListener('click', function () {
+    if (!state || !state.open_sheet) return;
+    var s = state.open_sheet;
+    api('/sub/api/close-sheet', 'POST', {
+      dead_ball_no: s.dead_ball_no,
+      sheet_no: s.sheet_no,
+      pairs: draftPairs
+    }).then(function (r) {
+      if (!r.ok) { showMsg('sheet-msg', r.error, true); return; }
+      clearMsg('sheet-msg');
+      draftPairs = [];
+      renderReceipt(r.receipt, r.replayed ? '原样重报：返回该单当时的裁定。' : null);
+      refresh();
+    });
+  });
+
+  // ------------------------------------------------------------- 渲染
+  function renderStatus(s) {
+    document.getElementById('status-card').style.display = '';
+    document.getElementById('sheet-card').style.display = '';
+    document.getElementById('stat-db').textContent = s.dead_ball_no;
+    document.getElementById('stat-used').textContent = s.used_count;
+    document.getElementById('stat-remaining').textContent = s.remaining;
+
+    document.getElementById('court-list').innerHTML = s.on_court.map(function (name, i) {
+      return '<span class="pill"><span class="court-pos">' + (i + 1) +
+        '号位 · </span>' + esc(name) + '</span>';
+    }).join('');
+
+    document.getElementById('player-body').innerHTML = s.players.map(function (p) {
+      var role = p.role === 'starter' ? '首发' : '替补';
+      var court = p.on_court
+        ? '<span class="badge on">在场</span>'
+        : '<span class="badge off">场下</span>';
+      var used;
+      if (p.role === 'starter') {
+        used = p.used ? '<span class="badge used">已被换下过</span>' : '<span class="muted">未使用</span>';
+      } else {
+        used = p.used ? '<span class="badge used">已上过场</span>' : '<span class="muted">未使用</span>';
+      }
+      var paired = p.paired_with ? esc(p.paired_with) : '—';
+      return '<tr><td>' + esc(p.name) + '</td><td>' + role + '</td><td>' +
+        court + '</td><td>' + used + '</td><td>' + paired + '</td></tr>';
+    }).join('');
+  }
+
+  function renderSheetControls(s) {
+    var open = s.open_sheet;
+    var info = document.getElementById('open-info');
+    var builder = document.getElementById('builder-wrap');
+    document.getElementById('advance-btn').disabled = !!open;
+    document.getElementById('open-btn').disabled = false;
+
+    if (open) {
+      info.innerHTML = '本死球已开单：死球 <b>' + open.dead_ball_no +
+        '</b>，单号 <b>' + open.sheet_no + '</b>，<span class="badge open">等待回执</span>';
+      builder.style.display = '';
+      renderBuilder();
+    } else {
+      info.textContent = s.dead_ball_no === 0
+        ? '尚未进入死球：先点“进入下一次死球”再开单。'
+        : '当前死球 ' + s.dead_ball_no + ' 无开单，可开一张新单（每次死球只裁定一张）。';
+      builder.style.display = 'none';
+    }
+  }
+
+  function renderBuilder() {
+    if (!state || !state.open_sheet) return;
+    var offCourt = state.players.filter(function (p) { return !p.on_court; });
+    var onCourt = state.players.filter(function (p) { return p.on_court; });
+    function opts(list) {
+      return list.map(function (p) {
+        return '<option value="' + esc(p.name) + '">' + esc(p.name) +
+          (p.role === 'starter' ? '（首发）' : '（替补）') + '</option>';
+      }).join('');
+    }
+    var selOn = document.getElementById('sel-on');
+    var selOff = document.getElementById('sel-off');
+    selOn.innerHTML = opts(offCourt);
+    selOff.innerHTML = opts(onCourt);
+
+    document.getElementById('pair-body').innerHTML = draftPairs.map(function (p, i) {
+      return '<tr><td>' + (i + 1) + '</td><td>' + esc(p.on) + '</td><td>' +
+        esc(p.off) + '</td><td><button type="button" class="btn btn-ghost" data-i="' +
+        i + '">删除</button></td></tr>';
+    }).join('');
+    Array.prototype.forEach.call(
+      document.getElementById('pair-body').querySelectorAll('button'),
+      function (btn) {
+        btn.addEventListener('click', function () {
+          draftPairs.splice(parseInt(btn.dataset.i, 10), 1);
+          renderBuilder();
+        });
+      }
+    );
+  }
+
+  function decisionRows(d) {
+    return d.map(function (x) {
+      return '<tr><td>' + x.seq + '</td><td>' + esc(x.on) + ' 换下 ' + esc(x.off) +
+        '</td><td>' + (x.approved
+          ? '<span class="badge ok">获准</span>'
+          : '<span class="badge no">未获准</span><div class="reason">' +
+            esc(x.reason) + '</div>') + '</td></tr>';
+    }).join('');
+  }
+
+  function renderReceipt(receipt, note) {
+    document.getElementById('receipt-card').style.display = '';
+    document.getElementById('receipt-area').innerHTML =
+      '<p>死球编号 <b>' + receipt.dead_ball_no + '</b> ｜ 单号 <b>' +
+      receipt.sheet_no + '</b> ｜ 获准 <b>' + receipt.approved_count +
+      '</b> 对，未获准 <b>' + receipt.rejected_count + '</b> 对' +
+      (note ? '<br><span class="muted">' + esc(note) + '</span>' : '') + '</p>' +
+      '<div class="table-wrap"><table><thead><tr><th style="width:60px">顺序</th>' +
+      '<th>换人对（on 换下 off）</th><th>裁定与原因</th></tr></thead><tbody>' +
+      decisionRows(receipt.decisions) + '</tbody></table></div>';
+  }
+
+  function renderHistory(s) {
+    var card = document.getElementById('history-card');
+    if (!s.sheets.length) { card.style.display = 'none'; return; }
+    card.style.display = '';
+    document.getElementById('history-body').innerHTML = s.sheets.map(function (sh) {
+      return '<tr><td>' + sh.dead_ball_no + '</td><td>' + sh.sheet_no +
+        '</td><td><span class="badge ok">' + sh.approved_count +
+        ' 获准</span> / <span class="badge no">' + sh.rejected_count +
+        ' 未获准</span></td><td><button type="button" class="btn btn-ghost replay-btn" ' +
+        'data-db="' + sh.dead_ball_no + '" data-sn="' + sh.sheet_no +
+        '">凭原号重报查询</button></td></tr>';
+    }).join('');
+    Array.prototype.forEach.call(
+      document.querySelectorAll('.replay-btn'),
+      function (btn) {
+        btn.addEventListener('click', function () {
+          api('/sub/api/sheet/' + btn.dataset.db + '/' + btn.dataset.sn)
+            .then(function (r) {
+              if (!r.ok) { alert(r.error); return; }
+              renderReceipt(r.receipt, '原样重报查询：内容一致，返回当时裁定。');
+            });
+        });
+      }
+    );
+  }
+
+  function refresh() {
+    return api('/sub/api/state').then(function (r) {
+      state = r.snapshot;
+      if (!state.registered) {
+        document.getElementById('status-card').style.display = 'none';
+        document.getElementById('sheet-card').style.display = 'none';
+        document.getElementById('receipt-card').style.display = 'none';
+        document.getElementById('history-card').style.display = 'none';
+        return;
+      }
+      renderStatus(state);
+      renderSheetControls(state);
+      renderHistory(state);
+    });
+  }
+
+  refresh();
+  setInterval(refresh, 2000);  // 两页共享同一局：轮询拉取另一页的开单/关单结果
+})();
+</script>
+</body>
+</html>

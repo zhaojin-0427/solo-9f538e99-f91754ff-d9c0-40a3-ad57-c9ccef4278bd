@@ -4,6 +4,7 @@ from __future__ import annotations
 from flask import Flask, jsonify, render_template, request
 
 from .engine import analyze
+from .sub_routes import bp as sub_bp
 
 
 def _to_int(value):
@@ -38,6 +39,7 @@ def parse_form(form) -> dict:
 
 def create_app() -> Flask:
     app = Flask(__name__)
+    app.register_blueprint(sub_bp)
 
     @app.get("/")
     def index():
